@@ -520,17 +520,33 @@ def main():
     data = png_bytes(downsample(canvas))
 
     here = os.path.dirname(os.path.abspath(__file__))
-    targets = [os.path.join(here, "entry.png")]
-    if os.path.isdir("/output") and os.access("/output", os.W_OK):
-        targets.insert(0, "/output/entry.png")
-    else:
-        out_dir = os.path.join(here, "output")
-        os.makedirs(out_dir, exist_ok=True)
-        targets.append(os.path.join(out_dir, "entry.png"))
-    for path in targets:
-        with open(path, "wb") as fh:
-            fh.write(data)
+    written = []
+
+    def write_best_effort(path):
+        try:
+            with open(path, "wb") as fh:
+                fh.write(data)
+        except OSError:
+            return False
         print("wrote", path, len(data), "bytes")
+        written.append(path)
+        return True
+
+    output_writable = os.path.isdir("/output") and os.access("/output", os.W_OK)
+    if output_writable:
+        write_best_effort("/output/entry.png")
+    # Local copies are best-effort only: in the grading sandbox the repo
+    # directory is read-only, and that must never fail the program.
+    write_best_effort(os.path.join(here, "entry.png"))
+    if not output_writable:
+        try:
+            out_dir = os.path.join(here, "output")
+            os.makedirs(out_dir, exist_ok=True)
+            write_best_effort(os.path.join(out_dir, "entry.png"))
+        except OSError:
+            pass
+    if not written:
+        raise OSError("could not write entry.png to any target")
 
 
 if __name__ == "__main__":
